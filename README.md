@@ -49,3 +49,11 @@ systemctl --user disable --now poopec
 ```
 
 For startup at boot and operation after logout, enable lingering with `sudo loginctl enable-linger "$USER"`.
+
+## Automatic VPS updates
+
+Clone the protected master branch into a dedicated checkout as the service user, then run `sh deploy/auto.sh observe` or `sh deploy/auto.sh trade` there once. Trade mode uses the existing private demo.env and trading journal. Keep the checkout in place. The service user needs noninteractive read access to origin. Enable lingering with `sudo loginctl enable-linger "$USER"` for operation after logout.
+
+The user timer checks master every five minutes, builds and tests new revisions in separate Git worktrees, then restarts poopec in the selected mode. A failed build leaves the current process running. If activation or the immediate systemd active check fails, the updater reinstalls the previous release. That check measures process status, not exchange connectivity or subsequent trading health. For a mode change rerun auto.sh from the dedicated checkout with the desired mode.
+
+Inspect with `systemctl --user list-timers poopec-update.timer` and `journalctl --user -u poopec-update.service`. Trigger a check with `systemctl --user start poopec-update.service`. Pause automatic deployment with `systemctl --user disable --now poopec-update.timer`.

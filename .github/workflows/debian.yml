@@ -23,9 +23,10 @@ jobs:
               echo "Acquire::Check-Valid-Until \"false\";" > /etc/apt/apt.conf.d/99bullseye-archive
             fi
             apt-get -o Acquire::Retries=3 update
-            apt-get install -y --no-install-recommends ca-certificates curl
+            apt-get install -y --no-install-recommends ca-certificates curl git
             mkdir /project
-            cp -r /src/poopec /src/tests /src/install.sh /src/pyproject.toml /src/uv.lock /src/.python-version /project/
+            cp -r /src/poopec /src/tests /src/deploy /src/install.sh /src/pyproject.toml /src/uv.lock /src/.python-version /project/
             cd /project
             sh tests/check-install.sh
+            sh tests/check-update.sh
           '
