@@ -1,11 +1,13 @@
+import sqlite3
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from poopec.bitget import Growth
-from poopec.client import BybitDemoClient
 from poopec.cli import OrderSettings, execute
+from poopec.client import BybitDemoClient
+from poopec.journal import Journal
 from poopec.signals import Signals, snapshot
 
 
@@ -80,7 +82,14 @@ class OscillatorTest(TestCase):
         settings = OrderSettings(Decimal(1), Decimal(2))
         client.available_usdt.return_value = Decimal(999)
 
-        execute(client, signals, settings)
+        def fresh_journal():
+            db = sqlite3.connect(":memory:")
+            self.addCleanup(db.close)
+            return Journal(db, "test")
+
+        journal = fresh_journal()
+        info = client.btc_perpetual.return_value
+        execute(client, signals, settings, journal, info)
         entry = client.tunnel_market_order.call_args.args[0]
         self.assertEqual(
             (entry.side, entry.stop, entry.target), ("Sell", 101000, 98000)
@@ -98,16 +107,36 @@ class OscillatorTest(TestCase):
         )
         self.assertEqual(entry.quantity, Decimal("0.008"))
         client.available_usdt.return_value = Decimal(20000)
-        execute(client, signals, settings)
+        execute(
+            client,
+            signals,
+            settings,
+            fresh_journal(),
+            info,
+        )
         self.assertEqual(
             client.tunnel_market_order.call_args.args[0].quantity, Decimal("0.1")
         )
         client.tunnel_market_order.reset_mock()
         client.available_usdt.return_value = Decimal(10)
         with self.assertRaisesRegex(ValueError, "Deposit-based"):
-            execute(client, signals, settings)
+            execute(
+                client,
+                signals,
+                settings,
+                fresh_journal(),
+                info,
+            )
         client.order_by_link.return_value = {"orderId": "accepted"}
-        self.assertIsNone(execute(client, signals, settings))
+        self.assertIsNone(
+            execute(
+                client,
+                signals,
+                settings,
+                fresh_journal(),
+                info,
+            )
+        )
         client.tunnel_market_order.assert_not_called()
         self.assertIsNone(signals.side(now + timedelta(seconds=11)))
 

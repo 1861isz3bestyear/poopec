@@ -1,18 +1,23 @@
 """Observe the oscillators or execute protected demo orders."""
 
 import argparse
+import hashlib
 import json
 import os
+import sqlite3
 import time
+from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from decimal import ROUND_DOWN, Decimal
-from functools import partial
+from pathlib import Path
 
 import requests
 
 from .client import BybitDemoClient, PendingEntry
-from .signals import Signals, snapshot
+from .journal import trading_journal
+from .protection import exits, positive, reconcile
+from .signals import snapshot
 
 
 @dataclass(frozen=True)
@@ -23,6 +28,10 @@ class OrderSettings:
     minimum_notional: Decimal = Decimal(5)
 
     execution_pair: str = "BTCUSDC"
+
+    trailing_pct: Decimal = Decimal(0)
+    allow_reentry: bool = True
+    allowed_side: str = "Both"
 
     @classmethod
     def load(cls):
@@ -41,27 +50,51 @@ class OrderSettings:
         pair = os.getenv("POOPEC_EXECUTION_PAIR", "BTCUSDC").strip().upper()
         if pair not in {"BTCUSDC", "BTCUSDT"}:
             raise ValueError("POOPEC_EXECUTION_PAIR must be BTCUSDC or BTCUSDT")
+        trailing = Decimal(os.getenv("POOPEC_TRAILING_STOP_PCT", "0"))
+        reentry = os.getenv("POOPEC_ALLOW_IMMEDIATE_REENTRY", "true").lower()
+        allowed_side = os.getenv("POOPEC_OPEN_POSITION_SIDE", "Both")
+        if not trailing.is_finite() or not 0 <= trailing < 100:
+            raise ValueError(
+                "Trailing stop must be between zero and 100 percent, exclusive of 100"
+            )
+        if reentry not in {"true", "false"} or allowed_side not in {
+            "Long",
+            "Short",
+            "Both",
+        }:
+            raise ValueError("Invalid reentry or position side setting")
         return cls(
-            *values, capital_cap=cap, minimum_notional=minimum, execution_pair=pair
+            *values,
+            trailing_pct=trailing,
+            allow_reentry=reentry == "true",
+            allowed_side=allowed_side,
+            capital_cap=cap,
+            minimum_notional=minimum,
+            execution_pair=pair,
         )
 
 
-def execute(client: BybitDemoClient, signals: Signals, settings: OrderSettings):
-    side = signals.side(datetime.now(UTC))
-    if not side:
-        return None
-    info = client.btc_perpetual(settings.execution_pair)
+def execute(client, signals, settings, journal, info):
+    candle = signals.sample.isoformat()
     symbol = info["symbol"]
-    if client.position(symbol) or client.has_open_orders(symbol):
+    if journal.processed(candle):
+        return None
+    side = signals.side(datetime.now(UTC))
+    if not side or settings.allowed_side not in {
+        "Both",
+        "Long" if side == "Buy" else "Short",
+    }:
+        journal.record(candle, signals, symbol)
         return None
     prefix = "poopec" if settings.execution_pair == "BTCUSDT" else "poopec-usdc"
     link = f"{prefix}-{int(signals.sample.timestamp())}"
     if client.order_by_link(symbol, link):
+        journal.record(candle, signals, symbol)
         return None
     lot = info["lotSizeFilter"]
-    price = client.last_price(symbol)
+    price = positive(client.last_price(symbol))
     allocation = min(client.available_usdt() * Decimal("0.90"), settings.capital_cap)
-    step = Decimal(lot["qtyStep"])
+    step = positive(lot["qtyStep"])
     qty = (allocation / price / step).to_integral_value(rounding=ROUND_DOWN) * step
     if (
         qty < Decimal(lot["minOrderQty"])
@@ -72,23 +105,32 @@ def execute(client: BybitDemoClient, signals: Signals, settings: OrderSettings):
         raise ValueError(
             "Deposit-based order size is outside configured or exchange limits"
         )
-    tick = Decimal(info["priceFilter"]["tickSize"])
-    signed_tick = 1 if side == "Buy" else -1
-
-    def trigger(percent):
-        raw = price * (1 + signed_tick * percent / 100)
-        return (raw / tick).to_integral_value() * tick
-
-    stop, target = trigger(-settings.stop_pct), trigger(settings.target_pct)
-    if min((price - stop) * signed_tick, (target - price) * signed_tick) <= 0:
-        raise ValueError(f"Exit distance too small for {symbol} price tick")
+    stop, target = exits(
+        price, positive(info["priceFilter"]["tickSize"]), side, settings
+    )
+    if client.position(symbol) or client.has_open_orders(symbol):
+        raise RuntimeError("Position or outstanding order blocks entry")
     client.tunnel_leverage(symbol)
     if signals.side(datetime.now(UTC)) != side:
         return None
-    return client.tunnel_market_order(
-        PendingEntry(side=side, quantity=qty, stop=stop, target=target, link=link),
-        symbol=symbol,
-    )
+    entry = PendingEntry(side=side, quantity=qty, stop=stop, target=target, link=link)
+    journal.record(candle, signals, symbol, entry)
+    return client.tunnel_market_order(entry, symbol=symbol)
+
+
+def trade_cycle(client, settings, journal, session):
+    info = client.btc_perpetual(settings.execution_pair)
+    status = reconcile(client, journal, settings, info)
+    if status:
+        return {"status": status}
+    if not settings.allow_reentry and journal.entered():
+        return {"status": "reentry disabled"}
+    signals = snapshot(session)
+    order_id = execute(client, signals, settings, journal, info)
+    return asdict(signals) | {
+        "side": signals.side(datetime.now(UTC)),
+        "order_id": order_id,
+    }
 
 
 def main():
@@ -96,19 +138,48 @@ def main():
     parser.add_argument("command", choices=["observe", "trade"])
     parser.add_argument("--loop", action="store_true", help="repeat every 30 seconds")
     args = parser.parse_args()
-    submit = None
-    if args.command == "trade":
-        client = BybitDemoClient(
-            os.environ["BYBIT_API_KEY"], os.environ["BYBIT_API_SECRET"]
-        )
-        submit = partial(execute, client, settings=OrderSettings.load())
-    with requests.Session() as session:
+    with ExitStack() as stack:
+        session = stack.enter_context(requests.Session())
+        if args.command == "trade":
+            client = BybitDemoClient(
+                os.environ["BYBIT_API_KEY"], os.environ["BYBIT_API_SECRET"]
+            )
+            settings = OrderSettings.load()
+            fingerprint = hashlib.sha256(
+                json.dumps(
+                    [client.api_key, asdict(settings)], sort_keys=True, default=str
+                ).encode()
+            ).hexdigest()
+            directory = (
+                Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+                / "poopec"
+            )
+            journal = stack.enter_context(trading_journal(directory, fingerprint))
         while True:
-            signals = snapshot(session)
-            record = asdict(signals) | {"side": signals.side(datetime.now(UTC))}
-            if submit:
-                record["order_id"] = submit(signals)
+            delay = 30
+            try:
+                if args.command == "trade":
+                    record = trade_cycle(client, settings, journal, session)
+                    if journal.active():
+                        delay = 2
+                else:
+                    signals = snapshot(session)
+                    record = asdict(signals) | {"side": signals.side(datetime.now(UTC))}
+            except (
+                RuntimeError,
+                ValueError,
+                TypeError,
+                KeyError,
+                ArithmeticError,
+                OSError,
+                sqlite3.Error,
+                requests.RequestException,
+            ) as exc:
+                if not args.loop:
+                    raise
+                record = {"status": "paused", "reason": str(exc)}
+                delay = 2 if args.command == "trade" else 30
             print(json.dumps(record, default=str), flush=True)
             if not args.loop:
                 return
-            time.sleep(30)
+            time.sleep(delay)

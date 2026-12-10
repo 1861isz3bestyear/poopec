@@ -9,7 +9,7 @@ uv run --locked poopec observe
 
 Each JSON line reports Bitget BTC margin-loan growth momentum (positive growth as a percentage of absolute growth over 14 contiguous hourly observations), Bybit linear bid share (bid notional as a percentage of the combined top 50 levels on each side), and the Bybit spot retest vote. The five-minute opening price votes +1 at or below the lowest low of the previous five consecutive completed hourly candles, and -1 at or above their highest high. Touching neither or both gives 0.
 
-A buy requires both rates at or above 60 and a +1 retest. A sell requires both at or below 40 and a -1 retest. An incomplete retest window, loan observation two hours old or older, or book older than ten seconds suppresses entry. The bot checks current positions and orders, sets 1× leverage, then submits a market order with full-position market stop-loss and take-profit. One client order ID per five-minute sample prevents duplicate entries on retries. Exit distances use the pre-order demo ticker and are rounded to the instrument tick.
+A buy requires both rates at or above 60 and a +1 retest. A sell requires both at or below 40 and a -1 retest. An incomplete retest window, loan observation two hours old or older, or book older than ten seconds suppresses entry. The bot checks current positions and orders, sets 1× leverage, then submits a market order with full-position market stop-loss and take-profit. One client order ID per five-minute sample prevents duplicate entries on retries. The initial exits use the pre-order demo ticker. On a confirmed fill, the bot recalculates both from the average fill price and rounds them inward to the contract tick.
 
 ## Demo execution
 
@@ -26,9 +26,19 @@ On each entry the bot reads the demo unified account’s USDT wallet balance. As
 uv run --locked --env-file "$HOME/.config/poopec/demo.env" poopec trade
 ```
 
+## Trade recovery
+
+Trade mode automatically resumes its SQLite journal in `~/.local/state/poopec/trades.sqlite` (or `$XDG_STATE_HOME/poopec/trades.sqlite`). Keep this directory across deployments and use the same service user for manual runs. A file lock permits one trader per state directory. Each five-minute candle gets one recorded decision. The intent and candle are committed together before an order is sent.
+
+On startup and each trade cycle, the bot checks exchange state before reading oscillator data. It reconciles pending orders by client order ID, protects confirmed partial and full fills, and checks owned positions against the symbol, side, one-way position index, leverage and submitted size. It reapplies full-position SL/TP from the average fill and reconciles the configured trailing distance. Unresolved order outcomes, unowned positions and unexpected open orders block entries. If a submission response was lost or the service stopped between journaling and submission, inspect the exchange order history and the journal before changing state. An unknown outcome can require operator investigation.
+
+The journal is bound to the API key and order settings. For a configuration change, stop the service, resolve pending orders, verify the old execution contract is flat with no open orders, and archive the state directory before starting with a fresh journal. On the first upgrade from a version without a journal, an already-open position has no ownership record. Its existing exchange-side protection stays active; manage it on Bybit until flat before resuming entries.
+
+Optional settings are `POOPEC_TRAILING_STOP_PCT` (zero disables trailing), `POOPEC_OPEN_POSITION_SIDE` (`Both`, `Long` or `Short`), and `POOPEC_ALLOW_IMMEDIATE_REENTRY`. Setting reentry to `false` blocks additional entries after the first recorded intent for that journal.
+
 ## Debian user service
 
-Run from a permanent checkout as the service user. The installer bootstraps uv if needed, syncs the lockfile, and starts poopec.service. Running it again switches the service mode. Each successful evaluation sleeps for 30 seconds. Systemd restarts failed runs after 30 seconds.
+Run from a permanent checkout as the service user. The installer bootstraps uv if needed, syncs the lockfile, and starts poopec.service. Running it again switches the service mode. Idle evaluations run every 30 seconds and the trader polls active recovery every two seconds. Systemd restarts failed runs after 30 seconds.
 
 ```sh
 sh install.sh observe

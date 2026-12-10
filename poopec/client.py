@@ -205,7 +205,7 @@ class BybitDemoClient:
                 "GET",
                 "/v5/market/tickers",
                 {"category": "linear", "symbol": symbol},
-            ).get("list", [])
+            )["list"]
         )
         if not rows:
             message = f"{self.environment_name} returned no ticker for {symbol}"
@@ -224,7 +224,7 @@ class BybitDemoClient:
                 "GET",
                 "/v5/account/wallet-balance",
                 {"accountType": "UNIFIED", "coin": "USDT"},
-            ).get("list", [])
+            )["list"]
         )
         coins = response_rows(rows[0].get("coin", [])) if rows else []
         coin = next((item for item in coins if item.get("coin") == "USDT"), None)
@@ -242,9 +242,9 @@ class BybitDemoClient:
                 "GET",
                 "/v5/position/list",
                 {"category": "linear", "symbol": symbol},
-            ).get("list", [])
+            )["list"]
         )
-        return next((row for row in rows if Decimal(str(row.get("size", 0))) > 0), None)
+        return next((row for row in rows if Decimal(str(row["size"])) > 0), None)
 
     def tunnel_market_order(self, entry: PendingEntry, *, symbol: str) -> str:
         """Submit a one-way demo entry with attached exchange SL/TP.
@@ -301,6 +301,46 @@ class BybitDemoClient:
             if "[110043]" not in str(exc):
                 raise
 
+    def set_protection(
+        self,
+        symbol: str,
+        stop_loss: Decimal,
+        take_profit: Decimal,
+        *,
+        trailing_distance: Decimal | None = None,
+    ) -> None:
+        """Set full-position stop loss and take profit.
+
+        Raises:
+            BybitDemoError: If the exchange rejects a protection update.
+
+        """
+        try:
+            _ = self._request(
+                "POST",
+                "/v5/position/trading-stop",
+                {
+                    "category": "linear",
+                    "symbol": symbol,
+                    "positionIdx": 0,
+                    "tpslMode": "Full",
+                    "stopLoss": format(stop_loss, "f"),
+                    "takeProfit": format(take_profit, "f"),
+                    "slOrderType": "Market",
+                    "tpOrderType": "Market",
+                    **(
+                        {"trailingStop": format(trailing_distance, "f")}
+                        if trailing_distance is not None
+                        else {}
+                    ),
+                },
+            )
+        except BybitDemoError as exc:
+            # Bybit uses an error retCode for an idempotent protection update.
+            # Existing exchange-side SL/TP is already the requested protection.
+            if "not modified" not in str(exc).lower():
+                raise
+
     def order_by_link(
         self, symbol: str, order_link_id: str
     ) -> Mapping[str, object] | None:
@@ -316,7 +356,7 @@ class BybitDemoClient:
             "orderLinkId": order_link_id,
         }
         for endpoint in ("/v5/order/realtime", "/v5/order/history"):
-            rows = response_rows(self._request("GET", endpoint, values).get("list", []))
+            rows = response_rows(self._request("GET", endpoint, values)["list"])
             if rows:
                 return rows[0]
         return None
@@ -337,4 +377,4 @@ class BybitDemoClient:
                 "openOnly": 0,
             },
         )
-        return bool(result.get("list") or result.get("nextPageCursor"))
+        return bool(response_rows(result["list"]) or result.get("nextPageCursor"))
