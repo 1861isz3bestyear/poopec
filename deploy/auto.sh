@@ -9,23 +9,20 @@ case ${1:-} in
     trade|observe) mode=$1 ;;
     *) echo "Usage: sh deploy/auto.sh observe|trade" >&2; exit 2 ;;
 esac
-branch=$(git -C "$project" branch --show-current)
-case "$branch" in
-    master|dev) ;;
-    *) echo 'Start from a master or dev checkout' >&2; exit 1 ;;
-esac
+test "$(git -C "$project" branch --show-current)" = master || {
+    echo 'Start from a master checkout' >&2; exit 1;
+}
 test -z "$(git -C "$project" status --porcelain --untracked-files=no)" || {
     echo 'Commit or discard tracked changes before setup' >&2; exit 1;
 }
-git -C "$project" pull --ff-only origin "$branch"
+git -C "$project" pull --ff-only origin master
 test "$(git -C "$project" rev-parse HEAD)" = "$(git -C "$project" rev-parse FETCH_HEAD)"
 sh "$project/install.sh" "$mode"
 ln -sfnT "$project" "$app/source"
 printf '%s\n' "$mode" > "$app/deploy-mode"
-printf '%s\n' "$branch" > "$app/deploy-branch"
 cat > "$units/poopec-update.service" <<'UNIT'
 [Unit]
-Description=Deploy poopec updates
+Description=Deploy protected poopec master
 
 [Service]
 Type=oneshot

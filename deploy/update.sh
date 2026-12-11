@@ -8,10 +8,7 @@ case "$mode" in trade|observe) ;; *) exit 2 ;; esac
 
 # Respect an operator who stopped the bot.
 systemctl --user is-active --quiet poopec.service || exit 0
-branch=master
-if [ -f "$app/deploy-branch" ]; then branch=$(cat "$app/deploy-branch"); fi
-case "$branch" in master|dev) ;; *) exit 2 ;; esac
-git -C "$source_dir" fetch --no-tags origin "refs/heads/$branch"
+git -C "$source_dir" fetch --no-tags origin refs/heads/master
 revision=$(git -C "$source_dir" rev-parse 'FETCH_HEAD^{commit}')
 current=$(git -C "$previous" rev-parse HEAD)
 [ "$revision" != "$current" ] || exit 0
