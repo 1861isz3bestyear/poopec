@@ -56,9 +56,9 @@ def book_share(book: dict) -> float:
     return 100 * bid / (bid + ask)
 
 
-def snapshot(session: requests.Session, base: str = "BTC") -> Signals:
-    symbol = f"{base}USDT"
-    points = fetch_growth(base, period="24h")
+def snapshot(session: requests.Session) -> Signals:
+    symbol = "BTCUSDT"
+    points = fetch_growth("BTC", period="24h")
     now = datetime.now(UTC)
     loan = None
     if points and timedelta() <= now - points[-1].timestamp < timedelta(hours=2):

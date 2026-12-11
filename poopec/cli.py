@@ -125,7 +125,7 @@ def trade_cycle(client, settings, journal, session, rule=ConfirmationRule.ALL):
         return {"status": status}
     if not settings.allow_reentry and journal.entered():
         return {"status": "reentry disabled"}
-    signals = snapshot(session, settings.execution_pair[:-4])
+    signals = snapshot(session)
     order_id = execute(client, signals, settings, journal, info, rule)
     return asdict(signals) | {
         "side": signals.side(datetime.now(UTC), rule),
