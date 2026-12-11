@@ -23,10 +23,15 @@ if sh "$project/install.sh" trade; then
 fi
 grep -F 'observe --loop' "$unit"
 mkdir -p "$HOME/.config/poopec"
-touch "$HOME/.config/poopec/demo.env"
+printf '%s\n' BYBIT_API_KEY=test BYBIT_API_SECRET=secret POOPEC_STOP_PCT=2 > "$HOME/.config/poopec/demo.env"
 sh "$project/install.sh" trade
 grep -F 'trade --loop' "$unit"
 grep -Fx 'EnvironmentFile=%h/.config/poopec/demo.env' "$unit"
 grep -Fx -- '--user restart poopec.service' "$HOME/systemctl.log"
+test "$(wc -l < "$HOME/.config/poopec/account.env")" -eq 2
+grep -qx 'BYBIT_API_KEY=test' "$HOME/.config/poopec/account.env"
+grep -qx 'BYBIT_API_SECRET=secret' "$HOME/.config/poopec/account.env"
+test "$(stat -c %a "$HOME/.config/poopec/account.env")" = 600
+grep -Fx 'EnvironmentFile=%h/.config/poopec/account.env' "$HOME/.config/systemd/user/poopec-doge.service"
 cd "$project"
 uv run --locked python -m unittest discover -s tests -v
