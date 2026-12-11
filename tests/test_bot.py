@@ -99,7 +99,6 @@ class OscillatorTest(TestCase):
             client.position,
             client.has_open_orders,
             client.last_price,
-            client.tunnel_leverage,
         ):
             method.assert_called_once_with("BTCPERP")
         self.assertEqual(client.order_by_link.call_args.args[0], "BTCPERP")

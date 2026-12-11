@@ -65,7 +65,6 @@ def reconcile(client, journal, settings, info):
         position["symbol"] != symbol
         or position["side"] != intent.side
         or position["positionIdx"] != 0
-        or positive(position["leverage"]) != 1
         or positive(position["size"]) > intent.quantity
     ):
         raise RuntimeError("Position differs from journaled entry")

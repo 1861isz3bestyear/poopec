@@ -110,7 +110,6 @@ def execute(client, signals, settings, journal, info, rule=ConfirmationRule.ALL)
     )
     if client.position(symbol) or client.has_open_orders(symbol):
         raise RuntimeError("Position or outstanding order blocks entry")
-    client.tunnel_leverage(symbol)
     if signals.side(datetime.now(UTC), rule) != side:
         return None
     entry = PendingEntry(side=side, quantity=qty, stop=stop, target=target, link=link)

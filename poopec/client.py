@@ -279,28 +279,6 @@ class BybitDemoClient:
             raise BybitDemoError(msg)
         return string(result["orderId"])
 
-    def tunnel_leverage(self, symbol: str) -> None:
-        """Require the saved strategy's unleveraged demo exposure.
-
-        Raises:
-            BybitDemoError: If the exchange cannot set leverage to one.
-
-        """
-        try:
-            _ = self._request(
-                "POST",
-                "/v5/position/set-leverage",
-                {
-                    "category": "linear",
-                    "symbol": symbol,
-                    "buyLeverage": "1",
-                    "sellLeverage": "1",
-                },
-            )
-        except BybitDemoError as exc:
-            if "[110043]" not in str(exc):
-                raise
-
     def set_protection(
         self,
         symbol: str,
