@@ -1,6 +1,6 @@
 # poopec
 
-BTC trades use BTCUSDT oscillator data. DOGEUSDT trades use DOGE margin-loan data and DOGEUSDT book and retest data. Set `POOPEC_EXECUTION_PAIR=BTCUSDC` (default), `BTCUSDT` or `DOGEUSDT` in the trading environment file. On entry the bot resolves the active Bybit Demo linear perpetual by base, quote and settlement coin, and uses its exchange symbol for position checks, sizing, leverage and protected orders. Requires Python >=3.14 and uses uv. From this directory, run one public market observation with:
+Both traders use BTC margin-loan growth, the BTCUSDT linear order book and BTCUSDT spot retest candles for confirmation. Each service takes its execution pair from its own environment file. Set `POOPEC_EXECUTION_PAIR=BTCUSDC` (default), `BTCUSDT` or `DOGEUSDT` in the trading environment file. On entry the bot resolves the active Bybit Demo linear perpetual by base, quote and settlement coin, and uses its exchange symbol for position checks, sizing, leverage and protected orders. Requires Python >=3.14 and uses uv. From this directory, run one public market observation with:
 
 ```sh
 uv sync --locked

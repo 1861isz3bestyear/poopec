@@ -36,6 +36,15 @@ class DemoRecoveryTest(TestCase):
         with trading_journal(self.directory, "configuration") as journal:
             return trade_cycle(self.client, self.settings, journal, None)
 
+    def test_doge_execution_uses_shared_btc_signal(self):
+        self.settings = OrderSettings(Decimal(1), Decimal(2), execution_pair="DOGEUSDT")
+        self.client.linear_perpetual.return_value["symbol"] = "DOGEUSDT"
+        self.cycle()
+        self.signal.assert_called_once_with(None)
+        self.client.linear_perpetual.assert_called_once_with("DOGEUSDT")
+        self.client.last_price.assert_called_once_with("DOGEUSDT")
+        self.assertEqual(self.client.tunnel_market_order.call_args.kwargs["symbol"], "DOGEUSDT")
+
     def test_lost_response_restart_partial_fill_and_repair(self):
         self.client.tunnel_market_order.side_effect = TimeoutError("lost reply")
         with self.assertRaises(TimeoutError):

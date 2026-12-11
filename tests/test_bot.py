@@ -53,8 +53,9 @@ class OscillatorTest(TestCase):
             Growth(timestamp=hour - timedelta(hours=i), growth=2)
             for i in reversed(range(14))
         )
-        with patch("poopec.signals.fetch_growth", return_value=points):
+        with patch("poopec.signals.fetch_growth", return_value=points) as growth:
             signals = snapshot(session)
+            growth.assert_called_once_with("BTC", period="24h")
             self.assertEqual(signals.loan, 100)
             self.assertAlmostEqual(signals.bid_share, 39600 / 496)
             self.assertEqual(signals.side(now), "Buy")
