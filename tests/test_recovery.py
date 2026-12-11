@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -96,6 +96,23 @@ class DemoRecoveryTest(TestCase):
         self.assertEqual(self.cycle()["status"], "position flat")
         self.cycle()
         self.client.tunnel_market_order.assert_called_once()
+
+    def test_missing_old_order_closes_only_when_flat_and_never_replays(self):
+        self.cycle()
+        future = datetime.now(UTC) + timedelta(hours=2)
+        with patch("poopec.protection.datetime", wraps=datetime) as clock:
+            clock.now.return_value = future
+            self.client.has_open_orders.return_value = True
+            with self.assertRaisesRegex(RuntimeError, "unknown"):
+                self.cycle()
+            self.client.has_open_orders.return_value = False
+            self.client.position.return_value = {"size": "0.001"}
+            with self.assertRaisesRegex(RuntimeError, "unknown"):
+                self.cycle()
+            self.client.position.return_value = None
+            self.assertIn("sample closed", self.cycle()["status"])
+            self.cycle()
+            self.client.tunnel_market_order.assert_called_once()
 
     def test_foreign_position_and_orders_block_market_data_and_writes(self):
         self.client.position.return_value = {"size": "1"}
