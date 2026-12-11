@@ -1,5 +1,6 @@
 """Reconcile journaled demo orders against Bybit before using market signals."""
 
+from datetime import UTC, datetime, timedelta
 from decimal import ROUND_DOWN, ROUND_UP, Decimal
 
 
@@ -36,6 +37,15 @@ def reconcile(client, journal, settings, info):
         raise RuntimeError("Execution symbol differs from journal")
     order = client.order_by_link(symbol, intent.link) if phase == "pending" else None
     if phase == "pending" and order is None:
+        # Keep the original sample consumed even when a lost submission
+        # can no longer be found. Never replay the market order.
+        if (
+            datetime.now(UTC) - datetime.fromisoformat(candle) >= timedelta(hours=1)
+            and not client.has_open_orders(symbol)
+            and client.position(symbol) is None
+        ):
+            journal.transition(candle, "closed")
+            return "pending order absent; symbol flat; sample closed"
         raise RuntimeError("Pending order outcome unknown; entry remains blocked")
     if order and (
         order["orderLinkId"] != intent.link
