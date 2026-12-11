@@ -67,7 +67,7 @@ class DemoRecoveryTest(TestCase):
             "size": "0.004",
             "avgPrice": "101001",
             "side": "Buy",
-            "leverage": "1",
+            "leverage": "5",
             "positionIdx": 0,
         }
         self.client.position.return_value = position
