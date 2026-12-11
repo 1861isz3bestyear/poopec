@@ -67,3 +67,14 @@ Both services load the same credentials from `~/.config/poopec/account.env`. The
 Run `systemctl --user enable --now poopec-doge` once. The DOGE service uses its own journal under `~/.local/state/poopec-doge/poopec`.
 View its output with `journalctl --user -u poopec-doge -f`. Start or stop each service independently.
 With the primary trader running, `systemctl --user start poopec-update` deploys master and restarts the running traders.
+
+## Manual VPS demo order test
+
+Run `sh ~/.local/share/poopec/project/deploy/test-perp.sh poopec` for the
+primary service or pass `poopec-doge` for the DOGE service. The command
+temporarily stops the selected running service, uses its installed environment
+files, and restores it afterwards. Run it while the configured symbol is flat.
+It submits a protected minimum-sized demo market entry, waits for the actual
+fill, submits a reduce-only market close, and prints PASS after verifying both
+fills, a flat position, and no open orders. On an uncertain result use the
+printed order links to inspect Bybit Demo before repeating the test.
