@@ -17,6 +17,7 @@ cp "$project/tests/test_bot.py" tests/
 git init -q -b master
 git add .
 git commit -qm initial
+git switch -qc dev
 git clone -q . "$scratch/vps"
 sh "$scratch/vps/deploy/auto.sh" observe
 export PATH="$HOME/.local/bin:$PATH"
