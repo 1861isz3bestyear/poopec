@@ -69,7 +69,7 @@ class OscillatorTest(TestCase):
         client.has_open_orders.return_value = False
         client.order_by_link.return_value = None
         client.last_price.return_value = Decimal(100000)
-        client.btc_perpetual.return_value = {
+        client.linear_perpetual.return_value = {
             "symbol": "BTCPERP",
             "priceFilter": {"tickSize": "0.1"},
             "lotSizeFilter": {
@@ -88,7 +88,7 @@ class OscillatorTest(TestCase):
             return Journal(db, "test")
 
         journal = fresh_journal()
-        info = client.btc_perpetual.return_value
+        info = client.linear_perpetual.return_value
         execute(client, signals, settings, journal, info)
         entry = client.tunnel_market_order.call_args.args[0]
         self.assertEqual(
@@ -154,7 +154,8 @@ class OscillatorTest(TestCase):
             for symbol, coin in (("BTCPERP", "USDC"), ("BTCUSDT", "USDT"))
         ]
         rows.append(rows[0] | {"symbol": "dated", "contractType": "LinearFutures"})
-        for pair, expected in (("BTCUSDC", "BTCPERP"), ("BTCUSDT", "BTCUSDT")):
+        rows.append(rows[1] | {"symbol": "DOGEUSDT", "baseCoin": "DOGE"})
+        for pair, expected in (("BTCUSDC", "BTCPERP"), ("BTCUSDT", "BTCUSDT"), ("DOGEUSDT", "DOGEUSDT")):
             with patch.dict(
                 "os.environ",
                 {
@@ -167,5 +168,5 @@ class OscillatorTest(TestCase):
                 settings = OrderSettings.load()
             with patch.object(client, "_request", return_value={"list": rows}):
                 self.assertEqual(
-                    client.btc_perpetual(settings.execution_pair)["symbol"], expected
+                    client.linear_perpetual(settings.execution_pair)["symbol"], expected
                 )

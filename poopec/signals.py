@@ -12,9 +12,6 @@ from .bybit_retest import load_retest_history
 from .retest import RetestSettings
 from .validation import numeric_rows
 
-SYMBOL = "BTCUSDT"
-
-
 class ConfirmationRule(Enum):
     ALL = "retest + imbalance + margin-loan"
     EITHER = "retest + (imbalance or margin-loan)"
@@ -59,14 +56,15 @@ def book_share(book: dict) -> float:
     return 100 * bid / (bid + ask)
 
 
-def snapshot(session: requests.Session) -> Signals:
-    points = fetch_growth("BTC", period="24h")
+def snapshot(session: requests.Session, base: str = "BTC") -> Signals:
+    symbol = f"{base}USDT"
+    points = fetch_growth(base, period="24h")
     now = datetime.now(UTC)
     loan = None
     if points and timedelta() <= now - points[-1].timestamp < timedelta(hours=2):
         loan = growth_momentum(points, period="24h")[-1]
     settings = RetestSettings()
-    history = load_retest_history(session, now, now, settings=settings, symbol=SYMBOL)
+    history = load_retest_history(session, now, now, settings=settings, symbol=symbol)
     sample = now.replace(minute=now.minute // 5 * 5, second=0, microsecond=0)
     retest = None
     for assessment in history.assess(lookback=settings.lookback):
@@ -74,13 +72,13 @@ def snapshot(session: requests.Session) -> Signals:
             retest = int(assessment.touches_low) - int(assessment.touches_high)
     response = session.get(
         "https://api.bybit.com/v5/market/orderbook",
-        params={"category": "linear", "symbol": SYMBOL, "limit": 50},
+        params={"category": "linear", "symbol": symbol, "limit": 50},
         timeout=10,
     )
     response.raise_for_status()
     payload = response.json()
-    if payload["retCode"] != 0 or payload["result"]["s"] != SYMBOL:
-        raise ValueError("Bybit BTCUSDT book unavailable")
+    if payload["retCode"] != 0 or payload["result"]["s"] != symbol:
+        raise ValueError(f"Bybit {symbol} book unavailable")
     book = payload["result"]
     return Signals(
         sample,

@@ -11,7 +11,7 @@ printf '#!/bin/sh\nexit 0\n' > "$scratch/bin/systemctl"
 chmod +x "$scratch/bin/systemctl"
 export PATH="$scratch/bin:$PATH"
 cd "$scratch/upstream"
-cp -r "$project/deploy" "$project/install.sh" "$project/poopec" "$project/pyproject.toml" "$project/uv.lock" "$project/.python-version" .
+cp -r "$project/demo.env.example" "$project/deploy" "$project/install.sh" "$project/poopec" "$project/pyproject.toml" "$project/uv.lock" "$project/.python-version" .
 mkdir tests
 cp "$project/tests/test_bot.py" tests/
 git init -q -b master

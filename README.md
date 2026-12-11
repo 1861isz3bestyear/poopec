@@ -1,6 +1,6 @@
 # poopec
 
-All three oscillators use BTCUSDT data. Set `POOPEC_EXECUTION_PAIR=BTCUSDC` (default) or `BTCUSDT` in the trading environment file. On entry the bot resolves the active Bybit Demo linear perpetual by base, quote and settlement coin, and uses its exchange symbol for position checks, sizing, leverage and protected orders. Requires Python >=3.14 and uses uv. From this directory, run one public market observation with:
+BTC trades use BTCUSDT oscillator data. DOGEUSDT trades use DOGE margin-loan data and DOGEUSDT book and retest data. Set `POOPEC_EXECUTION_PAIR=BTCUSDC` (default), `BTCUSDT` or `DOGEUSDT` in the trading environment file. On entry the bot resolves the active Bybit Demo linear perpetual by base, quote and settlement coin, and uses its exchange symbol for position checks, sizing, leverage and protected orders. Requires Python >=3.14 and uses uv. From this directory, run one public market observation with:
 
 ```sh
 uv sync --locked
@@ -59,3 +59,11 @@ Clone the protected master branch into a dedicated checkout as the service user,
 The user timer checks master every five minutes, builds and tests new revisions in separate Git worktrees, then restarts poopec in the selected mode. A failed build leaves the current process running. If activation or the immediate systemd active check fails, the updater reinstalls the previous release. That check measures process status, not exchange connectivity or subsequent trading health. For a mode change rerun auto.sh from the dedicated checkout with the desired mode.
 
 Inspect with `systemctl --user list-timers poopec-update.timer` and `journalctl --user -u poopec-update.service`. Trigger a check with `systemctl --user start poopec-update.service`. Pause automatic deployment with `systemctl --user disable --now poopec-update.timer`.
+
+## Run BTCUSDC and DOGEUSDT together
+
+Keep the existing BTCUSDC trader on `poopec.service` with its original demo.env and journal.
+After updating, edit `~/.config/poopec/doge.env` with the second demo account's credentials, exit percentages and confirmation rule.
+Run `systemctl --user enable --now poopec-doge` once. The DOGE service uses its own journal under `~/.local/state/poopec-doge/poopec`.
+View its output with `journalctl --user -u poopec-doge -f`. Start or stop each service independently.
+With the primary trader running, `systemctl --user start poopec-update` deploys master and restarts the running traders.
