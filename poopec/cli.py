@@ -48,8 +48,8 @@ class OrderSettings:
                 "Capital and minimum order size must be positive USDT amounts"
             )
         pair = os.getenv("POOPEC_EXECUTION_PAIR", "BTCUSDC").strip().upper()
-        if pair not in {"BTCUSDC", "BTCUSDT"}:
-            raise ValueError("POOPEC_EXECUTION_PAIR must be BTCUSDC or BTCUSDT")
+        if pair not in {"BTCUSDC", "BTCUSDT", "DOGEUSDT"}:
+            raise ValueError("POOPEC_EXECUTION_PAIR must be BTCUSDC, BTCUSDT or DOGEUSDT")
         trailing = Decimal(os.getenv("POOPEC_TRAILING_STOP_PCT", "0"))
         reentry = os.getenv("POOPEC_ALLOW_IMMEDIATE_REENTRY", "true").lower()
         allowed_side = os.getenv("POOPEC_OPEN_POSITION_SIDE", "Both")
@@ -86,7 +86,7 @@ def execute(client, signals, settings, journal, info, rule=ConfirmationRule.ALL)
     }:
         journal.record(candle, signals, symbol)
         return None
-    prefix = "poopec" if settings.execution_pair == "BTCUSDT" else "poopec-usdc"
+    prefix = {"BTCUSDT": "poopec", "BTCUSDC": "poopec-usdc", "DOGEUSDT": "poopec-doge"}[settings.execution_pair]
     link = f"{prefix}-{int(signals.sample.timestamp())}"
     if client.order_by_link(symbol, link):
         journal.record(candle, signals, symbol)
@@ -119,13 +119,13 @@ def execute(client, signals, settings, journal, info, rule=ConfirmationRule.ALL)
 
 
 def trade_cycle(client, settings, journal, session, rule=ConfirmationRule.ALL):
-    info = client.btc_perpetual(settings.execution_pair)
+    info = client.linear_perpetual(settings.execution_pair)
     status = reconcile(client, journal, settings, info)
     if status:
         return {"status": status}
     if not settings.allow_reentry and journal.entered():
         return {"status": "reentry disabled"}
-    signals = snapshot(session)
+    signals = snapshot(session, settings.execution_pair[:-4])
     order_id = execute(client, signals, settings, journal, info, rule)
     return asdict(signals) | {
         "side": signals.side(datetime.now(UTC), rule),

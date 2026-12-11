@@ -17,7 +17,7 @@ class DemoRecoveryTest(TestCase):
             Decimal(1), Decimal(2), trailing_pct=Decimal("0.5")
         )
         self.client = Mock()
-        self.client.btc_perpetual.return_value = {
+        self.client.linear_perpetual.return_value = {
             "symbol": "BTCPERP",
             "priceFilter": {"tickSize": "0.1"},
             "lotSizeFilter": {"minOrderQty": "0.001", "qtyStep": "0.001"},

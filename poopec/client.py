@@ -168,10 +168,10 @@ class BybitDemoClient:
             raise BybitDemoError(message)
         return object_mapping(payload.get("result", {}))
 
-    def btc_perpetual(self, pair: str) -> dict[str, object]:
+    def linear_perpetual(self, pair: str) -> dict[str, object]:
         """Resolve the active contract using Bybit Demo instrument metadata."""
-        quote = {"BTCUSDC": "USDC", "BTCUSDT": "USDT"}[pair]
-        params = {"category": "linear", "baseCoin": "BTC", "limit": "1000"}
+        base, quote = pair[:-4], pair[-4:]
+        params = {"category": "linear", "baseCoin": base, "limit": "1000"}
         matches = []
         while True:
             page = self._request("GET", "/v5/market/instruments-info", params)
@@ -179,7 +179,7 @@ class BybitDemoClient:
                 if (
                     row.get("status") == "Trading"
                     and row.get("contractType") == "LinearPerpetual"
-                    and row.get("baseCoin") == "BTC"
+                    and row.get("baseCoin") == base
                     and row.get("quoteCoin") == row.get("settleCoin") == quote
                 ):
                     matches.append(row)
