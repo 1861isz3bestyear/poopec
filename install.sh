@@ -81,6 +81,7 @@ After=network-online.target
 
 [Service]
 WorkingDirectory=%h/.local/share/poopec/project
+Environment=POOPEC_EXECUTION_PAIR=DOGEUSDT
 EnvironmentFile=%h/.config/poopec/doge.env
 EnvironmentFile=%h/.config/poopec/account.env
 ExecStart=/usr/bin/env XDG_STATE_HOME=%h/.local/state/poopec-doge "%h/.local/share/poopec/project/.venv/bin/poopec" trade --loop
