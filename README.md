@@ -63,7 +63,7 @@ Inspect with `systemctl --user list-timers poopec-update.timer` and `journalctl 
 ## Run BTCUSDC and DOGEUSDT together
 
 Keep the existing BTCUSDC trader on `poopec.service` with its original demo.env and journal.
-After updating, edit `~/.config/poopec/doge.env` with the second demo account's credentials, exit percentages and confirmation rule.
+Both services load the same credentials from `~/.config/poopec/account.env`. The first trade installation of this version copies the two BYBIT credential entries from the existing demo.env. Edit account.env for subsequent credential changes. Keep each bot's sizing, exit percentages and confirmation rule in its own file, demo.env for BTC and doge.env for DOGE. Both size against the same wallet, so set each capital cap for its intended allocation.
 Run `systemctl --user enable --now poopec-doge` once. The DOGE service uses its own journal under `~/.local/state/poopec-doge/poopec`.
 View its output with `journalctl --user -u poopec-doge -f`. Start or stop each service independently.
 With the primary trader running, `systemctl --user start poopec-update` deploys master and restarts the running traders.
