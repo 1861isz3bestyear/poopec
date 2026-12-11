@@ -90,7 +90,12 @@ class OscillatorTest(TestCase):
 
         journal = fresh_journal()
         info = client.linear_perpetual.return_value
+        neutral = Signals(now, now, 40, 50, -1)
+        self.assertIsNone(execute(client, neutral, settings, journal, info))
+        client.tunnel_market_order.assert_not_called()
         execute(client, signals, settings, journal, info)
+        self.assertIsNone(execute(client, signals, settings, journal, info))
+        client.tunnel_market_order.assert_called_once()
         entry = client.tunnel_market_order.call_args.args[0]
         self.assertEqual(
             (entry.side, entry.stop, entry.target), ("Sell", 101000, 98000)

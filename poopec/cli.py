@@ -84,7 +84,6 @@ def execute(client, signals, settings, journal, info, rule=ConfirmationRule.ALL)
         "Both",
         "Long" if side == "Buy" else "Short",
     }:
-        journal.record(candle, signals, symbol)
         return None
     prefix = {"BTCUSDT": "poopec", "BTCUSDC": "poopec-usdc", "DOGEUSDT": "poopec-doge"}[settings.execution_pair]
     link = f"{prefix}-{int(signals.sample.timestamp())}"
