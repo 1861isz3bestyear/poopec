@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Display the last 24 hours of poopec oscillator observations."""
+import json
+import subprocess
+
+command = [
+    "journalctl", "--user", "-u", "poopec.service", "--since", "24 hours ago",
+    "-o", "cat", "--no-pager",
+]
+print(f"{'BOOK_TIME_UTC':32} {'LOAN_%':>8} {'BID_%':>8} {'RETEST':>6}")
+with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as journal:
+    for line in journal.stdout:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict) or "bid_share" not in row:
+            continue
+        rates = [
+            f"{value:.2f}" if isinstance(value, (int, float)) else "n/a"
+            for value in (row.get("loan"), row.get("bid_share"))
+        ]
+        print(f"{row.get('book_time', ''):32} {rates[0]:>8} {rates[1]:>8} {str(row.get('retest')):>6}")
+    raise SystemExit(journal.wait())

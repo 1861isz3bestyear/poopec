@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from enum import Enum
 from math import fsum
 
 import requests
@@ -14,6 +15,11 @@ from .validation import numeric_rows
 SYMBOL = "BTCUSDT"
 
 
+class ConfirmationRule(Enum):
+    ALL = "retest + imbalance + margin-loan"
+    EITHER = "retest + (imbalance or margin-loan)"
+
+
 @dataclass(frozen=True)
 class Signals:
     sample: datetime
@@ -22,18 +28,24 @@ class Signals:
     bid_share: float
     retest: int | None
 
-    def side(self, now: datetime) -> str | None:
+    def side(self, now: datetime, rule: ConfirmationRule = ConfirmationRule.ALL) -> str | None:
         if not (self.sample <= now < self.sample + timedelta(minutes=5)):
             return None
         if not timedelta() <= now - self.book_time <= timedelta(seconds=10):
             return None
-        if self.loan is None:
+        if self.retest == 1:
+            side = "Buy"
+            imbalance = self.bid_share >= 60
+            loan = self.loan is not None and self.loan >= 60
+        elif self.retest == -1:
+            side = "Sell"
+            imbalance = self.bid_share <= 40
+            loan = self.loan is not None and self.loan <= 40
+        else:
             return None
-        if self.loan >= 60 and self.bid_share >= 60 and self.retest == 1:
-            return "Buy"
-        if self.loan <= 40 and self.bid_share <= 40 and self.retest == -1:
-            return "Sell"
-        return None
+        if rule is ConfirmationRule.EITHER:
+            return side if imbalance or loan else None
+        return side if imbalance and loan else None
 
 
 def book_share(book: dict) -> float:

@@ -17,7 +17,7 @@ import requests
 from .client import BybitDemoClient, PendingEntry
 from .journal import trading_journal
 from .protection import exits, positive, reconcile
-from .signals import snapshot
+from .signals import ConfirmationRule, snapshot
 
 
 @dataclass(frozen=True)
@@ -74,12 +74,12 @@ class OrderSettings:
         )
 
 
-def execute(client, signals, settings, journal, info):
+def execute(client, signals, settings, journal, info, rule=ConfirmationRule.ALL):
     candle = signals.sample.isoformat()
     symbol = info["symbol"]
     if journal.processed(candle):
         return None
-    side = signals.side(datetime.now(UTC))
+    side = signals.side(datetime.now(UTC), rule)
     if not side or settings.allowed_side not in {
         "Both",
         "Long" if side == "Buy" else "Short",
@@ -111,14 +111,14 @@ def execute(client, signals, settings, journal, info):
     if client.position(symbol) or client.has_open_orders(symbol):
         raise RuntimeError("Position or outstanding order blocks entry")
     client.tunnel_leverage(symbol)
-    if signals.side(datetime.now(UTC)) != side:
+    if signals.side(datetime.now(UTC), rule) != side:
         return None
     entry = PendingEntry(side=side, quantity=qty, stop=stop, target=target, link=link)
     journal.record(candle, signals, symbol, entry)
     return client.tunnel_market_order(entry, symbol=symbol)
 
 
-def trade_cycle(client, settings, journal, session):
+def trade_cycle(client, settings, journal, session, rule=ConfirmationRule.ALL):
     info = client.btc_perpetual(settings.execution_pair)
     status = reconcile(client, journal, settings, info)
     if status:
@@ -126,9 +126,9 @@ def trade_cycle(client, settings, journal, session):
     if not settings.allow_reentry and journal.entered():
         return {"status": "reentry disabled"}
     signals = snapshot(session)
-    order_id = execute(client, signals, settings, journal, info)
+    order_id = execute(client, signals, settings, journal, info, rule)
     return asdict(signals) | {
-        "side": signals.side(datetime.now(UTC)),
+        "side": signals.side(datetime.now(UTC), rule),
         "order_id": order_id,
     }
 
@@ -138,6 +138,10 @@ def main():
     parser.add_argument("command", choices=["observe", "trade"])
     parser.add_argument("--loop", action="store_true", help="repeat every 30 seconds")
     args = parser.parse_args()
+    try:
+        rule = ConfirmationRule(os.getenv("POOPEC_CONFIRMATION", ConfirmationRule.ALL.value).strip())
+    except ValueError:
+        parser.error("POOPEC_CONFIRMATION must be one of: " + ", ".join(r.value for r in ConfirmationRule))
     with ExitStack() as stack:
         session = stack.enter_context(requests.Session())
         if args.command == "trade":
@@ -159,12 +163,12 @@ def main():
             delay = 30
             try:
                 if args.command == "trade":
-                    record = trade_cycle(client, settings, journal, session)
+                    record = trade_cycle(client, settings, journal, session, rule)
                     if journal.active():
                         delay = 2
                 else:
                     signals = snapshot(session)
-                    record = asdict(signals) | {"side": signals.side(datetime.now(UTC))}
+                    record = asdict(signals) | {"side": signals.side(datetime.now(UTC), rule)}
             except (
                 RuntimeError,
                 ValueError,
